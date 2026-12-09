@@ -1,0 +1,43 @@
+name: Pubblica PULSE Web
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepara PDF.js e risorse offline
+        run: |
+          npm install --no-save --ignore-scripts pdfjs-dist@4.10.38
+          mkdir -p site/vendor
+          cp node_modules/pdfjs-dist/legacy/build/pdf.mjs site/vendor/
+          cp node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs site/vendor/
+          cp -r node_modules/pdfjs-dist/cmaps node_modules/pdfjs-dist/standard_fonts site/vendor/
+          cp node_modules/pdfjs-dist/LICENSE site/vendor/LICENSE
+          node -e "const fs=require('fs');const path=require('path');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(f=>f.isDirectory()?walk(path.join(d,f.name)):[path.join(d,f.name)]);fs.writeFileSync('site/offline-assets.json',JSON.stringify(walk('site/vendor').map(s=>'./'+s.slice(5))))"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Pubblica
+        id: deployment
+        uses: actions/deploy-pages@v4
